@@ -6,6 +6,15 @@ import { GetTheApp } from '../components/GetTheApp.jsx';
 
 const BASE = import.meta.env.BASE_URL;
 
+// Accepts a TikTok link, "@name" or "name" and returns a clean link plus "@name" to show.
+// Anything else (like "Coming soon!") is shown as plain text.
+function tiktokLink(v) {
+  const s = String(v || '').trim();
+  const m = s.match(/tiktok\.com\/@([A-Za-z0-9._]+)/i) || s.match(/^@?([A-Za-z0-9._]{2,24})$/);
+  if (!m) return { url: s.startsWith('http') ? s : null, label: s };
+  return { url: 'https://www.tiktok.com/@' + m[1], label: '@' + m[1] };
+}
+
 export default function About() {
   const { settings, isStaff } = useApp();
   return (
@@ -18,7 +27,12 @@ export default function About() {
           {settings.phone && <a className="item" href={'tel:' + settings.phone.replace(/\s/g, '')}><span>📞</span><div className="grow">Call {settings.phone}</div></a>}
           {settings.whatsapp && <a className="item" href={waLink(settings.whatsapp, 'Hi Karin!')} target="_blank" rel="noreferrer"><span>🟢</span><div className="grow">WhatsApp {settings.whatsapp}</div></a>}
           {settings.instagram && <a className="item" href={settings.instagram_url || '#'} target="_blank" rel="noreferrer"><span>📸</span><div className="grow">Instagram: {settings.instagram}</div></a>}
-          {settings.tiktok && <div className="item"><span>🎵</span><div className="grow">TikTok: {settings.tiktok}</div></div>}
+          {settings.tiktok && (() => {
+            const t = tiktokLink(settings.tiktok);
+            return t.url
+              ? <a className="item" href={t.url} target="_blank" rel="noreferrer"><span>🎵</span><div className="grow">TikTok: {t.label}</div></a>
+              : <div className="item"><span>🎵</span><div className="grow">TikTok: {t.label}</div></div>;
+          })()}
           {settings.email && <a className="item" href={'mailto:' + settings.email}><span>✉️</span><div className="grow">{settings.email}</div></a>}
           {settings.address && <div className="item"><span>📍</span><div className="grow">{settings.address}</div></div>}
         </div>
