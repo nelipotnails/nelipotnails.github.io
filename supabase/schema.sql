@@ -467,3 +467,22 @@ grant select, insert, update, delete on all tables in schema public to authentic
 grant usage, select on all sequences in schema public to authenticated;
 grant execute on all functions in schema public to authenticated;
 grant execute on function busy_slots(timestamptz, timestamptz), perm_ok(text, text), my_role(), is_staff(), is_owner(), has_cap(text), my_client_id(), can_read_object(text) to anon;
+
+-- ===== Hardening (Supabase security advisor) =====
+-- Hardening (from Supabase's security advisor). Postgres lets everyone call functions by default.
+revoke execute on all functions in schema public from public, anon;
+alter default privileges in schema public revoke execute on functions from public;
+-- visitors only need the checks that the row-level security rules use
+grant execute on function perm_ok(text, text), my_role(), is_staff(), is_owner(), has_cap(text), my_client_id(), can_read_object(text) to anon;
+-- trigger functions are never called directly
+revoke execute on function handle_new_user(), notify_waitlist(), guard_profile(), guard_appointment() from authenticated;
+-- staff notifications only from signed-in people
+create or replace function notify_staff(t text, b text, l text) returns void language sql security definer set search_path = public as $$
+  insert into notifications (user_id, title, body, link)
+  select p.id, t, b, l from profiles p left join roles r on r.key = p.staff_role
+  where auth.uid() is not null and (p.role = 'owner' or (p.role = 'staff' and p.active and (r.perms && array['bookings_confirm','chat','moderate'])))
+$$;
+alter function is_owner() set search_path = public;
+alter function is_staff() set search_path = public;
+alter function guard_profile() set search_path = public;
+alter function guard_appointment() set search_path = public;

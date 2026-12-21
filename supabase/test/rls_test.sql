@@ -29,15 +29,18 @@ create temp table results (test text, pass boolean);
 grant all on results to anon, authenticated;
 create or replace function as_user(u text) returns void language plpgsql as $$ begin perform set_config('request.jwt.claim.sub', coalesce(u, ''), false); end $$;
 grant execute on function as_user(text) to anon, authenticated;
+-- a table the role may not even open counts as "sees nothing"
+create or replace function none_visible(tbl text) returns boolean language plpgsql as $$ declare n int; begin execute format('select count(*) from %I', tbl) into n; return n = 0; exception when insufficient_privilege then return true; end $$;
+grant execute on function none_visible(text) to anon, authenticated;
 insert into results select 'sign-up with referral code links the referral', exists (select 1 from referrals);
 
 -- ===== visitor =====
 set role anon; select as_user(null);
 insert into results select 'visitor reads price list', (select count(*) from services) > 0;
 insert into results select 'visitor sees team names (safe view)', (select count(*) from team) = 4;
-insert into results select 'visitor cannot read staff phone/commission', (select count(*) from profiles) = 0;
+insert into results select 'visitor cannot read staff phone/commission', none_visible('profiles');
 insert into results select 'visitor sees public photo only', (select count(*) from media) = 1;
-insert into results select 'visitor cannot read clients', (select count(*) from clients) = 0;
+insert into results select 'visitor cannot read clients', none_visible('clients');
 reset role;
 update settings set permissions = '{"prices":"clients","gallery":"clients"}' where id = 'main';
 set role anon; select as_user(null);
