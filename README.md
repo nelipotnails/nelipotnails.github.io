@@ -52,7 +52,7 @@ npm run dev        # http://localhost:5173
 ### 1. Supabase (free plan is fine to start)
 1. Create a project at supabase.com.
 2. **SQL Editor** → run `supabase/schema.sql`, then `supabase/seed.sql` (price list, settings, roles, albums).
-3. **Authentication → URL configuration**: *Site URL* = the web app address (step 3), e.g. `https://nelipot-nails.github.io/`, and add the same address under *Redirect URLs*. Sign-up and password emails always link there – on an Android phone with the app installed, the link opens in the app.
+3. **Authentication → URL configuration**: *Site URL* = the web app address (step 3), e.g. `https://nelipotnails.github.io/`, and add the same address under *Redirect URLs*. Sign-up and password emails always link there – on an Android phone with the app installed, the link opens in the app.
 4. **Project Settings → API**: copy the *Project URL* and *anon public key*.
 5. Deploy the Edge Function for adding staff: `supabase functions deploy create-staff`.
 
@@ -64,10 +64,10 @@ update profiles set role = 'owner' where email = 'KARIN-EMAIL-HERE';
 Karin then adds her team in the app (More → Team & roles → ＋ Person).
 
 ### 3. GitHub: web app + Android build
-1. Create a free GitHub **organisation** called `nelipot-nails` (keeps your own username out of the address), and in it a repository named exactly **`nelipot-nails.github.io`**. Push this folder to it. The web app's address is then **https://nelipot-nails.github.io/** – the root of the address is needed for app links (section 9).
+1. Create a free GitHub **organisation** called `nelipotnails` (keeps your own username out of the address), and in it a repository named exactly **`nelipotnails.github.io`**. Push this folder to it. The web app's address is then **https://nelipotnails.github.io/** – the root of the address is needed for app links (section 9).
 2. **Settings → Secrets and variables → Actions**
    - *Secrets*: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_MS_CLIENT_ID`.
-   - *Variables*: `WEB_URL` = `https://nelipot-nails.github.io/` and `WEB_HOST` = `nelipot-nails.github.io` (only needed if you use another name).
+   - *Variables*: `WEB_URL` = `https://nelipotnails.github.io/` and `WEB_HOST` = `nelipotnails.github.io` (only needed if you use another name).
 3. **Settings → Pages → Source: GitHub Actions.**
 4. Every push to `main` publishes the web app and builds the Android **APK** (testing) and **AAB** (Play Store) – see the run's *Artifacts*.
 
@@ -109,7 +109,7 @@ Karin then adds her team in the app (More → Team & roles → ＋ Person).
 ### 9. Linking the web app and the Android app
 They are one app on one database, like Prodigy Fitness:
 - **One account** – clients and staff sign in with the same email and password on the phone app and the website, and see the same bookings, chats, photos, wallet and notifications.
-- **Links open in the app** – a link to `nelipot-nails.github.io` (shared from the app, in a WhatsApp, or in a sign-up / password email) opens straight in the Android app when it is installed, on the right screen; otherwise in the browser. For this the build publishes `/.well-known/assetlinks.json` with the app's signing fingerprints: the Play signing key from `ANDROID_CERT_SHA256` plus your upload key (worked out from the keystore). Check it at `https://nelipot-nails.github.io/.well-known/assetlinks.json`.
+- **Links open in the app** – a link to `nelipotnails.github.io` (shared from the app, in a WhatsApp, or in a sign-up / password email) opens straight in the Android app when it is installed, on the right screen; otherwise in the browser. For this the build publishes `/.well-known/assetlinks.json` with the app's signing fingerprints: the Play signing key from `ANDROID_CERT_SHA256` plus your upload key (worked out from the keystore). Check it at `https://nelipotnails.github.io/.well-known/assetlinks.json`.
 - **About → Use it anywhere** – Android app: web address, *Share the app* and *Rate us*. Android browser: *Get it on Google Play* (plus a small banner on the welcome page). iPhone: how to *Add to Home Screen* (the web app is the iPhone version). Computer: a QR code to open it on a phone.
 - **Forgot password** works from both: the email link opens the app (or the website) and asks for a new password.
 

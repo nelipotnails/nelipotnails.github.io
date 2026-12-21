@@ -12,7 +12,7 @@ export const CONFIG = {
   supportEmail: 'thebutchers.apps@gmail.com',
   // The web app and the Android app are the same app on the same database: one account works in both.
   // webUrl: where the web app lives (a free GitHub organisation address, no personal names in it).
-  webUrl: import.meta.env.VITE_WEB_URL || 'https://nelipot-nails.github.io/',
+  webUrl: import.meta.env.VITE_WEB_URL || 'https://nelipotnails.github.io/',
   androidId: 'za.co.butcher.nelipotnails',
   // Set VITE_PLAY_STORE_LIVE=1 once the app is on Google Play; until then the Play buttons are hidden.
   playStoreLive: import.meta.env.VITE_PLAY_STORE_LIVE === '1',
