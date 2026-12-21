@@ -456,3 +456,14 @@ create policy "staff delete files" on storage.objects for delete using (bucket_i
 create policy "customer uploads" on storage.objects for insert with check (
   bucket_id = 'media' and (name like 'refs/' || my_client_id()::text || '/%' or name like 'chat/' || my_client_id()::text || '/%'
                            or name like 'signatures/' || my_client_id()::text || '/%'));
+
+-- Table access for the app's roles. New Supabase projects no longer grant this automatically.
+-- Who sees which rows is still decided by the row-level security policies above.
+grant usage on schema public to anon, authenticated;
+-- visitors (not signed in): read only, on the public tables
+grant select on settings, services, albums, specials, qualifications, media, comments, reviews, team to anon;
+-- signed-in users: normal access, still filtered row by row by row-level security
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant execute on all functions in schema public to authenticated;
+grant execute on function busy_slots(timestamptz, timestamptz), perm_ok(text, text), my_role(), is_staff(), is_owner(), has_cap(text), my_client_id(), can_read_object(text) to anon;
