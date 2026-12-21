@@ -486,3 +486,76 @@ alter function is_owner() set search_path = public;
 alter function is_staff() set search_path = public;
 alter function guard_profile() set search_path = public;
 alter function guard_appointment() set search_path = public;
+
+-- ===== Main owner account (Karin's business email) =====
+-- Karin's business account is always the main owner ("ultimate admin").
+-- 1) When it signs up it gets the owner role straight away (no client record).
+-- 2) Nobody using the app can demote or deactivate it.
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+declare
+  cid uuid;
+  ref uuid;
+begin
+  if lower(new.email) = 'nelipotnailsandbeauty@gmail.com' then
+    insert into profiles (id, email, role, full_name, phone)
+    values (new.id, new.email, 'owner', coalesce(new.raw_user_meta_data->>'full_name', 'Karin'), new.raw_user_meta_data->>'phone')
+    on conflict (id) do update set role = 'owner', active = true;
+    return new;
+  end if;
+
+  insert into profiles (id, email, role, full_name, phone)
+  values (new.id, new.email, 'customer', coalesce(new.raw_user_meta_data->>'full_name', new.email), new.raw_user_meta_data->>'phone')
+  on conflict (id) do nothing;
+  select id into ref from clients where referral_code = upper(nullif(new.raw_user_meta_data->>'referral_code', ''));
+  select id into cid from clients where lower(email) = lower(new.email) and user_id is null limit 1;
+  if cid is not null then
+    update clients set user_id = new.id,
+      popia_consent = coalesce((new.raw_user_meta_data->>'popia_consent')::boolean, false),
+      marketing_opt_in = coalesce((new.raw_user_meta_data->>'marketing_opt_in')::boolean, false)
+    where id = cid;
+  else
+    insert into clients (user_id, full_name, email, phone, birthday, popia_consent, marketing_opt_in, referred_by)
+    values (new.id, coalesce(new.raw_user_meta_data->>'full_name', new.email), new.email, new.raw_user_meta_data->>'phone',
+      nullif(new.raw_user_meta_data->>'birthday','')::date,
+      coalesce((new.raw_user_meta_data->>'popia_consent')::boolean, false),
+      coalesce((new.raw_user_meta_data->>'marketing_opt_in')::boolean, false), ref)
+    returning id into cid;
+    if ref is not null and ref <> cid then
+      insert into referrals (referrer_id, referred_id) values (ref, cid) on conflict do nothing;
+    end if;
+  end if;
+  return new;
+end
+$function$;
+
+create or replace function public.guard_profile()
+returns trigger
+language plpgsql
+set search_path to 'public'
+as $function$
+begin
+  if auth.uid() is null then return new; end if;
+  if lower(old.email) = 'nelipotnailsandbeauty@gmail.com'
+     and (new.role is distinct from 'owner' or new.active is distinct from true or lower(new.email) is distinct from lower(old.email)) then
+    raise exception 'The main salon owner account cannot be demoted, deactivated or renamed';
+  end if;
+  if (new.role is distinct from old.role or new.staff_role is distinct from old.staff_role
+      or new.commission_pct is distinct from old.commission_pct
+      or new.retail_commission_pct is distinct from old.retail_commission_pct
+      or new.active is distinct from old.active) and not has_cap('team') then
+    raise exception 'Only the owner or someone allowed to manage the team can change roles';
+  end if;
+  if new.role = 'owner' and old.role <> 'owner' and not is_owner() then
+    raise exception 'Only the owner can make another owner';
+  end if;
+  return new;
+end
+$function$;
+
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
