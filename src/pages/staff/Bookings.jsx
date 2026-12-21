@@ -254,7 +254,7 @@ export function NewBooking({ clients, staff, preset = {}, onClose }) {
   const [note, setNote] = useState('');
   const staffId = tech || able[0]?.id;
   const fee = where === 'client' ? travelFee(settings, km) : 0;
-  const dur = (chosen.reduce((s, x) => s + (x.duration_min || 30), 0) || 60) + (where === 'client' ? Number(settings.travel_buffer_min || 30) : 0);
+  const dur = (chosen.reduce((s, x) => s + (x.duration_min || 30) + (Number(x.cleanup_min) || 0), 0) || 60) + (where === 'client' ? Number(settings.travel_buffer_min || 30) : 0);
   const start = new Date(`${date}T${time}`); const end = new Date(start.getTime() + dur * 60000);
   const clash = appts.find((x) => x.staff_id === staffId && ['confirmed', 'requested'].includes(x.status) && new Date(x.start_at) < end && new Date(x.end_at) > start);
 
@@ -320,7 +320,7 @@ function GroupPlanner({ g, clients, staff, appts, onClose }) {
   async function confirmAll() {
     for (const p of plan) {
       const sv = svc(p); if (!sv.length || !p.staff_id) continue;
-      const dur = sv.reduce((a, s) => a + s.duration_min, 0);
+      const dur = sv.reduce((a, s) => a + s.duration_min + (Number(s.cleanup_min) || 0), 0);
       const start = new Date(`${g.event_date}T${p.time}`);
       await api.insert('appointments', { client_id: g.client_id, staff_id: p.staff_id, service_ids: sv.map((s) => s.id), service_names: sv.map((s) => s.name).join(', '), start_at: start.toISOString(), end_at: new Date(start.getTime() + dur * 60000).toISOString(), status: can('bookings_confirm') ? 'confirmed' : 'requested', customer_note: '', owner_note: '', price: sv.reduce((a, s) => a + Number(s.price_from || 0), 0), location: g.location, address: g.address, distance_km: g.distance_km, travel_fee: 0, group_id: g.id, person_name: p.name, reviewed: false });
     }

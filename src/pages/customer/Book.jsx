@@ -10,7 +10,9 @@ import { Field, FilePick, Page } from '../../components/ui.jsx';
 import { groupByCategory } from '../PriceList.jsx';
 import { useIndemnity } from '../Indemnity.jsx';
 
-export const staffFor = (staff, chosen) => staff.filter((s) => s.active !== false && (s.role === 'owner' || (s.departments || []).length) && chosen.every((c) => (s.departments || ['Nails']).includes(c.department || 'Nails')));
+// People who can do every chosen service: in its department, and on its list if Karin named people for it.
+export const staffFor = (staff, chosen) => staff.filter((s) => s.active !== false && (s.role === 'owner' || (s.departments || []).length)
+  && chosen.every((c) => ((c.staff_ids || []).length ? c.staff_ids.includes(s.id) : (s.departments || ['Nails']).includes(c.department || 'Nails'))));
 
 export default function Book() {
   const { client, settings, profile, toast, can } = useApp();
@@ -50,7 +52,8 @@ export default function Book() {
   const onLocation = canMobile && where === 'client';
   const fee = onLocation ? travelFee(settings, km) : 0;
   const buffer = onLocation ? Number(settings.travel_buffer_min || 30) : 0;
-  const duration = chosen.reduce((a, s) => a + (s.duration_min || 30), 0) + buffer;
+  const duration = chosen.reduce((a, s) => a + (s.duration_min || 30) + (Number(s.cleanup_min) || 0), 0) + buffer;
+  const deposit = chosen.reduce((a, s) => a + (Number(s.deposit) || 0), 0);
   const estimate = chosen.reduce((a, s) => a + (Number(s.price_from) || 0), 0) + fee;
   const able = staffFor(staffAll, chosen);
   const staffIds = tech === 'any' ? able.map((s) => s.id) : [tech];
@@ -120,9 +123,9 @@ export default function Book() {
               <div key={cat}>
                 <h3 className="cat-title" style={{ fontSize: '1.5rem' }}>{cat}</h3>
                 {items.map((s) => (
-                  <label key={s.id} className="price-row check" style={{ cursor: 'pointer' }}>
-                    <input type="checkbox" checked={picked.includes(s.id)} onChange={() => toggle(s.id)} />
-                    <div className="grow"><div>{s.name}{s.is_addon && <span className="tiny muted"> · add-on</span>}{s.mobile && <span className="tiny" style={{ color: 'var(--teal)' }}> · can come to you</span>}</div>{s.note && <div className="tiny muted">{s.note}</div>}<div className="tiny muted">± {s.duration_min} min</div></div>
+                  <label key={s.id} className="price-row check" style={{ cursor: s.online_booking === false ? 'default' : 'pointer', opacity: s.online_booking === false ? 0.6 : 1 }}>
+                    <input type="checkbox" checked={picked.includes(s.id)} disabled={s.online_booking === false} onChange={() => toggle(s.id)} />
+                    <div className="grow"><div>{s.name}{s.is_addon && <span className="tiny muted"> · add-on</span>}{s.mobile && <span className="tiny" style={{ color: 'var(--teal)' }}> · can come to you</span>}</div>{s.note && <div className="tiny muted">{s.note}</div>}{s.description && <div className="tiny muted">{s.description}</div>}<div className="tiny muted">± {s.duration_min} min{Number(s.deposit) > 0 ? ` · R${Number(s.deposit)} deposit` : ''}</div>{s.online_booking === false && <div className="tiny" style={{ color: 'var(--teal)' }}>Ask {settings.owner_name || 'Karin'} to book this – tap 💬 Chat</div>}</div>
                     {showPrices && <div className="p">{priceLabel(s)}</div>}
                   </label>
                 ))}
@@ -195,6 +198,7 @@ export default function Book() {
             <div><b>{fmtDate(slot.start.toISOString())} at {slot.time}</b> · about {duration} min</div>
             <div className="small muted">{chosen.map((s) => s.name).join(', ')}{onLocation ? ` · at ${address}` : ''}</div>
             {showPrices && estimate > 0 && <div className="small mt" style={{ marginTop: 6 }}>Estimated from <b>{money(estimate)}</b>{fee ? ` (incl. ${money(fee)} travel)` : ''} – the final price depends on length and detail.</div>}
+            {deposit > 0 && <div className="small mt" style={{ marginTop: 6 }}>💳 A deposit of <b>{money(deposit)}</b> is needed to secure this booking.{settings.payment_link ? <> <a href={settings.payment_link} target="_blank" rel="noreferrer">Pay online</a>.</> : ''}</div>}
           </div>
           <div className="card col">
             <Field label="Anything we should know? (design, colour, look)"><textarea value={note} onChange={(e) => setNote(e.target.value)} /></Field>

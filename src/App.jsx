@@ -34,6 +34,7 @@ import Indemnity from './pages/Indemnity.jsx';
 import Wallet from './pages/customer/Wallet.jsx';
 import GroupBooking from './pages/customer/GroupBooking.jsx';
 import { usePush } from './lib/push.js';
+import { useAutoUpdate } from './lib/autoupdate.js';
 import Stock from './pages/staff/Stock.jsx';
 import Reports from './pages/staff/Reports.jsx';
 import Team from './pages/staff/Team.jsx';
@@ -93,6 +94,7 @@ function Shell() {
   const { user, isStaff, can } = useApp();
   usePush();
   useDeepLinks();
+  useAutoUpdate();
   const gate = (key, el) => (can(key) ? el : <Navigate to={user ? '/' : '/login'} />);
   const any = (keys, el) => (keys.some((k) => can(k)) ? el : <Navigate to="/" />);
   return (

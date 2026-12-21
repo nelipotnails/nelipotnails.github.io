@@ -559,3 +559,101 @@ end
 $function$;
 
 revoke execute on function public.handle_new_user() from public, anon, authenticated;
+
+-- ===== Outlook-style folders for chats and notifications =====
+-- Every signed-in person has their own folder tree (with subfolders).
+-- Chats: each staff member keeps their own view of a client's chat (inbox, saved, archived,
+-- deleted, or in one of their folders). Notifications: each person files their own.
+
+create table if not exists mail_folders (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  name text not null check (length(trim(name)) between 1 and 60),
+  parent_id uuid references mail_folders on delete cascade,
+  sort int default 0,
+  created_at timestamptz default now()
+);
+create index if not exists mail_folders_user on mail_folders (user_id);
+
+create table if not exists thread_states (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  client_id uuid not null references clients on delete cascade,
+  status text not null default 'inbox' check (status in ('inbox','archived','deleted','purged')),
+  folder_id uuid references mail_folders on delete set null,
+  starred boolean not null default false,
+  updated_at timestamptz not null default now(),
+  unique (user_id, client_id)
+);
+
+alter table notifications add column if not exists status text not null default 'inbox';
+alter table notifications drop constraint if exists notifications_status_check;
+alter table notifications add constraint notifications_status_check check (status in ('inbox','archived','deleted'));
+alter table notifications add column if not exists folder_id uuid references mail_folders on delete set null;
+alter table notifications add column if not exists starred boolean not null default false;
+
+alter table mail_folders enable row level security;
+alter table thread_states enable row level security;
+
+drop policy if exists "own folders" on mail_folders;
+create policy "own folders" on mail_folders for all
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- A subfolder must sit under one of your own folders.
+create or replace function public.guard_mail_folder()
+returns trigger language plpgsql set search_path to 'public' as $$
+begin
+  if new.parent_id is not null then
+    if new.parent_id = new.id then raise exception 'A folder cannot be inside itself'; end if;
+    if not exists (select 1 from mail_folders where id = new.parent_id and user_id = new.user_id) then
+      raise exception 'Parent folder not found';
+    end if;
+    if exists (
+      with recursive up as (
+        select id, parent_id from mail_folders where id = new.parent_id
+        union all select f.id, f.parent_id from mail_folders f join up on f.id = up.parent_id
+      ) select 1 from up where id = new.id
+    ) then raise exception 'A folder cannot be moved inside its own subfolder'; end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_mail_folder on mail_folders;
+create trigger guard_mail_folder before insert or update on mail_folders for each row execute function guard_mail_folder();
+
+-- Chat filing is only for people who may answer chats.
+drop policy if exists "own thread states" on thread_states;
+create policy "own thread states" on thread_states for all
+  using (user_id = auth.uid() and has_cap('chat'))
+  with check (user_id = auth.uid() and has_cap('chat')
+    and (folder_id is null or exists (select 1 from mail_folders f where f.id = folder_id and f.user_id = auth.uid())));
+
+-- People may delete their own notifications for good.
+drop policy if exists "delete own notifications" on notifications;
+create policy "delete own notifications" on notifications for delete using (user_id = auth.uid());
+
+-- Filing a notification may only point at your own folder.
+create or replace function public.guard_notification_folder()
+returns trigger language plpgsql set search_path to 'public' as $$
+begin
+  if new.folder_id is not null and not exists (select 1 from mail_folders f where f.id = new.folder_id and f.user_id = new.user_id) then
+    raise exception 'Folder not found';
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_notification_folder on notifications;
+create trigger guard_notification_folder before insert or update of folder_id on notifications for each row execute function guard_notification_folder();
+
+grant select, insert, update, delete on mail_folders, thread_states to authenticated;
+revoke execute on function public.guard_mail_folder() from public, anon, authenticated;
+revoke execute on function public.guard_notification_folder() from public, anon, authenticated;
+
+-- ===== More service settings Karin controls =====
+alter table services add column if not exists description text default '';
+alter table services add column if not exists staff_ids uuid[] default '{}';      -- empty = anyone in the department
+alter table services add column if not exists cleanup_min int default 0;         -- extra time blocked after the service
+alter table services add column if not exists deposit numeric;                    -- deposit needed to secure the booking
+alter table services add column if not exists online_booking boolean default true; -- false = "ask Karin to book"
+alter table services drop constraint if exists services_cleanup_min_check;
+alter table services add constraint services_cleanup_min_check check (cleanup_min between 0 and 240);
+alter table services drop constraint if exists services_deposit_check;
+alter table services add constraint services_deposit_check check (deposit is null or deposit >= 0);
