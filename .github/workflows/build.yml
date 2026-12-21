@@ -72,6 +72,7 @@ jobs:
           # Supabase address and public key come from .env.production
           VITE_MS_CLIENT_ID: ${{ secrets.VITE_MS_CLIENT_ID }}
           VITE_PLAY_STORE_LIVE: ${{ vars.PLAY_STORE_LIVE }}
+          VITE_PUSH: ${{ env.HAS_FIREBASE }}
       - run: npx cap sync android
       - name: Firebase config for phone notifications (optional)
         if: env.HAS_FIREBASE == 'true'

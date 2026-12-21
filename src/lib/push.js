@@ -9,7 +9,9 @@ import { DEMO } from '../config.js';
 export function usePush() {
   const { user } = useApp();
   useEffect(() => {
-    if (!user || DEMO || !Capacitor.isNativePlatform()) return;
+    // Push needs Firebase (google-services.json) in the Android build. Without it, register()
+    // makes Android close the app, so only use push when the build says Firebase is set up.
+    if (!user || DEMO || !Capacitor.isNativePlatform() || import.meta.env.VITE_PUSH !== 'true') return;
     let cleanup = () => {};
     (async () => {
       const { PushNotifications } = await import('@capacitor/push-notifications');
