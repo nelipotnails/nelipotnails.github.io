@@ -59,6 +59,7 @@ export default function About() {
         <div className="script gold-text" style={{ fontSize: '2rem' }}>The Butcher Apps</div>
         <div className="small">This app was built for {settings.business_name} by {CONFIG.builder}.</div>
         <div className="small">App support: <a href={'mailto:' + CONFIG.supportEmail}>{CONFIG.supportEmail}</a></div>
+        <div className="small"><a href={BASE + 'privacy.html'} target="_blank" rel="noreferrer">Privacy policy</a></div>
         <div className="tiny muted">Version {CONFIG.version}{DEMO ? ' · demo mode' : ''}</div>
       </div>
     </Page>

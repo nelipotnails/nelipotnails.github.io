@@ -51,7 +51,7 @@ export default function Auth() {
           {mode !== 'reset' && <Field label="Password"><input type="password" value={f.password} onChange={set('password')} autoComplete={mode === 'up' ? 'new-password' : 'current-password'} required /></Field>}
           {mode === 'up' && (
             <label className="check"><input type="checkbox" checked={f.popia} onChange={set('popia')} />
-              <span>I agree that Nelipot Nails may keep my details, appointment history and photos of my nails to look after me as a client (POPIA). I can ask for them to be removed at any time.</span></label>
+              <span>I agree that Nelipot Nails may keep my details, appointment history and photos of my nails to look after me as a client (POPIA). I can ask for them to be removed at any time. <a href={import.meta.env.BASE_URL + 'privacy.html'} target="_blank" rel="noreferrer">Privacy policy</a></span></label>
           )}
           {mode === 'up' && <label className="check"><input type="checkbox" checked={f.marketing} onChange={set('marketing')} /><span>Send me specials and news (you can switch this off any time).</span></label>}
           {err && <div className="st-bad small">{err}</div>}
