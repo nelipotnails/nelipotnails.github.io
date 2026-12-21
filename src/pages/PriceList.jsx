@@ -1,0 +1,120 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { api } from '../lib/backend/index.js';
+import { useApp, useRows } from '../lib/app.jsx';
+import { priceLabel } from '../lib/util.js';
+import { Empty, Field, Modal, Page, Toggle } from '../components/ui.jsx';
+
+export function groupByCategory(services) {
+  const g = new Map();
+  services.forEach((s) => { const k = s.category || 'Other'; if (!g.has(k)) g.set(k, []); g.get(k).push(s); });
+  return [...g.entries()];
+}
+
+export default function PriceList() {
+  const { can, settings, saveSettings, toast, isStaff } = useApp();
+  const isOwner = can('content_edit');
+  const nav = useNavigate();
+  const [services, reload] = useRows('services', { order: ['sort'] });
+  const [edit, setEdit] = useState(null);
+  const [head, setHead] = useState(false);
+  const list = services.filter((s) => isOwner || s.active);
+
+  if (!settings.price_list_visible && !isOwner) {
+    return <Page title="Price list" back><Empty icon="💬">Karin has hidden the price list for now. Ask her for a quote in <a onClick={() => nav('/chat')} style={{ cursor: 'pointer' }}>Ask Karin</a>.</Empty></Page>;
+  }
+
+  async function move(s, dir) {
+    const i = services.findIndex((x) => x.id === s.id), j = i + dir;
+    if (j < 0 || j >= services.length) return;
+    await api.update('services', s.id, { sort: services[j].sort });
+    await api.update('services', services[j].id, { sort: s.sort });
+    reload();
+  }
+
+  return (
+    <Page title={settings.price_list_title || 'Price list'} back>
+      {isOwner && (
+        <div className="card goldline mb col">
+          <div className="row between wrap">
+            <Toggle checked={settings.price_list_visible} onChange={async (v) => { await saveSettings({ price_list_visible: v }); toast(v ? 'Price list is now visible to clients' : 'Price list hidden from clients'); }} label={settings.price_list_visible ? 'Visible to clients' : 'Hidden from clients'} />
+            <div className="row gap-s"><button className="btn sm" onClick={() => setHead(true)}>Title & footer</button><button className="btn sm gold" onClick={() => setEdit({ category: list.at(-1)?.category || '', department: list.at(-1)?.department || 'Nails', name: '', price_from: '', price_to: '', price_text: '', note: '', duration_min: 60, is_addon: false, mobile: false, active: true })}>＋ Add item</button></div>
+          </div>
+          <div className="tiny muted">When hidden, clients can still book – they just don’t see prices.</div>
+        </div>
+      )}
+      <div className="card" style={{ backgroundImage: 'radial-gradient(500px 300px at 50% 30%, rgba(60,201,187,.08), transparent)' }}>
+        {groupByCategory(list).map(([cat, items]) => (
+          <div key={cat} className="mb">
+            <h3 className="cat-title">{cat}</h3>
+            {items.map((s) => (
+              <div className="price-row" key={s.id} onClick={() => isOwner && setEdit(s)} style={{ cursor: isOwner ? 'pointer' : 'default', opacity: s.active ? 1 : 0.45 }}>
+                <div className="grow">
+                  <div>{s.name}{s.is_addon && <span className="tiny muted"> · add-on</span>}{!s.active && <span className="tiny st-bad"> · hidden</span>}</div>
+                  {s.note && <div className="small muted"><i>({s.note})</i></div>}
+                  {isOwner && <div className="tiny muted">{s.duration_min} min</div>}
+                </div>
+                <div className="p">{priceLabel(s)}</div>
+                {isOwner && <div className="col gap-s" onClick={(e) => e.stopPropagation()}><button className="btn sm" onClick={() => move(s, -1)}>▲</button><button className="btn sm" onClick={() => move(s, 1)}>▼</button></div>}
+              </div>
+            ))}
+          </div>
+        ))}
+        {settings.price_list_footer && <p className="center small muted">{settings.price_list_footer}</p>}
+        <div className="center"><button className="btn gold" onClick={() => nav(isStaff ? '/bookings' : '/book')}>{isStaff ? 'Go to bookings' : 'Book an appointment'}</button></div>
+      </div>
+      {edit && <EditService s={edit} count={services.length} onClose={() => { setEdit(null); reload(); }} />}
+      {head && <HeadEdit onClose={() => setHead(false)} />}
+    </Page>
+  );
+}
+
+function EditService({ s, count, onClose }) {
+  const { toast, ask, settings } = useApp();
+  const [f, setF] = useState({ ...s, price_from: s.price_from ?? '', price_to: s.price_to ?? '' });
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  async function save() {
+    if (!f.name.trim()) return toast('Please enter a name');
+    const row = { category: f.category, department: f.department || 'Nails', mobile: !!f.mobile, name: f.name.trim(), price_from: f.price_from === '' ? null : Number(f.price_from), price_to: f.price_to === '' ? null : Number(f.price_to), price_text: f.price_text, note: f.note, duration_min: Number(f.duration_min) || 30, is_addon: !!f.is_addon, active: !!f.active };
+    if (s.id) await api.update('services', s.id, row); else await api.insert('services', { ...row, sort: count + 1 });
+    toast('Price list updated'); onClose();
+  }
+  async function del() { if (await ask('Remove this item from the price list?', { ok: 'Remove', danger: true })) { await api.remove('services', s.id); onClose(); } }
+  return (
+    <Modal title={s.id ? 'Edit price' : 'New price list item'} onClose={onClose}>
+      <div className="col">
+        <div className="form-grid">
+          <Field label="Department"><select value={f.department || 'Nails'} onChange={set('department')}>{(settings.departments || ['Nails']).map((d) => <option key={d}>{d}</option>)}</select></Field>
+          <Field label="Category (heading)"><input value={f.category} onChange={set('category')} /></Field>
+        </div>
+        <Field label="Service name"><input value={f.name} onChange={set('name')} /></Field>
+        <div className="form-grid">
+          <Field label="Price from (R)"><input type="number" value={f.price_from} onChange={set('price_from')} /></Field>
+          <Field label="Price to (R, if a range)"><input type="number" value={f.price_to} onChange={set('price_to')} /></Field>
+        </div>
+        <Field label="Show price as (optional)" hint="Overrides the numbers, e.g. “POA” or “R20 – R40 extra”"><input value={f.price_text} onChange={set('price_text')} /></Field>
+        <Field label="Note"><input value={f.note} onChange={set('note')} placeholder="e.g. Depending on length" /></Field>
+        <Field label="Time needed (minutes)"><input type="number" value={f.duration_min} onChange={set('duration_min')} /></Field>
+        <label className="check"><input type="checkbox" checked={!!f.is_addon} onChange={set('is_addon')} />Add-on (booked together with a main service)</label>
+        <label className="check"><input type="checkbox" checked={!!f.mobile} onChange={set('mobile')} />Can also be done at the client’s place (on-location, travel fee added)</label>
+        <label className="check"><input type="checkbox" checked={!!f.active} onChange={set('active')} />Show on price list and in bookings</label>
+        <div className="row"><button className="btn gold grow" onClick={save}>Save</button>{s.id && <button className="btn danger" onClick={del}>Delete</button>}</div>
+      </div>
+    </Modal>
+  );
+}
+
+function HeadEdit({ onClose }) {
+  const { settings, saveSettings, toast } = useApp();
+  const [t, setT] = useState(settings.price_list_title || '');
+  const [ft, setFt] = useState(settings.price_list_footer || '');
+  return (
+    <Modal title="Price list title & footer" onClose={onClose}>
+      <div className="col">
+        <Field label="Title"><input value={t} onChange={(e) => setT(e.target.value)} placeholder="e.g. Price list 2027" /></Field>
+        <Field label="Footer"><textarea value={ft} onChange={(e) => setFt(e.target.value)} /></Field>
+        <button className="btn gold" onClick={async () => { await saveSettings({ price_list_title: t, price_list_footer: ft }); toast('Saved'); onClose(); }}>Save</button>
+      </div>
+    </Modal>
+  );
+}

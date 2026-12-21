@@ -1,0 +1,7 @@
+{
+  "appId": "za.co.butcher.nelipotnails",
+  "appName": "Nelipot Nails and Beauty",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#0b0d0d" },
+  "server": { "androidScheme": "https" }
+}

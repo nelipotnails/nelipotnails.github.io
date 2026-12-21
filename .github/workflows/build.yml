@@ -1,0 +1,97 @@
+# Builds the web app (GitHub Pages) and the Android app (APK for testing, AAB for the Play Store).
+name: Build Nelipot Nails and Beauty
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Build web app
+        run: npm run build
+        env:
+          # Supabase address and public key come from .env.production
+          VITE_MS_CLIENT_ID: ${{ secrets.VITE_MS_CLIENT_ID }}
+          VITE_PLAY_STORE_LIVE: ${{ vars.PLAY_STORE_LIVE }}
+      - name: App links file (lets web links open the Android app)
+        env:
+          CERT_SHA256: ${{ secrets.ANDROID_CERT_SHA256 }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          FPS="$CERT_SHA256"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > $RUNNER_TEMP/k.jks
+            UP=$(keytool -list -v -keystore $RUNNER_TEMP/k.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" | sed -n 's/.*SHA256: //p' | head -1)
+            FPS="${FPS:+$FPS,}$UP"; rm $RUNNER_TEMP/k.jks
+          fi
+          if [ -n "$FPS" ]; then
+            mkdir -p dist/.well-known
+            LIST=$(echo "$FPS" | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep . | sed 's/.*/"&"/' | paste -sd, -)
+            echo "[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"android_app\",\"package_name\":\"za.co.butcher.nelipotnails\",\"sha256_cert_fingerprints\":[$LIST]}}]" > dist/.well-known/assetlinks.json
+            cat dist/.well-known/assetlinks.json
+          else
+            echo "No signing key yet – web links will open in the browser until one is added."
+          fi
+          touch dist/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist }
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  android:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      HAS_FIREBASE: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - name: Build web app
+        run: npm run build
+        env:
+          # Supabase address and public key come from .env.production
+          VITE_MS_CLIENT_ID: ${{ secrets.VITE_MS_CLIENT_ID }}
+          VITE_PLAY_STORE_LIVE: ${{ vars.PLAY_STORE_LIVE }}
+      - run: npx cap sync android
+      - name: Firebase config for phone notifications (optional)
+        if: env.HAS_FIREBASE == 'true'
+        run: echo "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" | base64 -d > android/app/google-services.json
+      - name: Upload key
+        if: env.HAS_KEY == 'true'
+        run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > $RUNNER_TEMP/upload.jks && echo "KEYSTORE_FILE=$RUNNER_TEMP/upload.jks" >> $GITHUB_ENV
+      - name: Build APK and AAB
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew assembleRelease bundleRelease --no-daemon
+        env:
+          WEB_HOST: ${{ vars.WEB_HOST }}
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 1.0.${{ github.run_number }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nelipot-nails-android
+          path: |
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/bundle/release/*.aab
