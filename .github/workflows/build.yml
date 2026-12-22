@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      play:
+        description: Send this build to the Google Play closed test
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -59,6 +64,9 @@ jobs:
     env:
       HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
       HAS_FIREBASE: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 != '' }}
+      HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+      # Upload to Google Play only when asked: a commit message with [play], or a manual run with "play" ticked.
+      TO_PLAY: ${{ contains(github.event.head_commit.message, '[play]') || inputs.play == true }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -96,3 +104,22 @@ jobs:
           path: |
             android/app/build/outputs/apk/release/*.apk
             android/app/build/outputs/bundle/release/*.aab
+      - name: Release notes for Google Play
+        if: env.HAS_KEY == 'true' && env.HAS_PLAY == 'true' && env.TO_PLAY == 'true'
+        env:
+          MSG: ${{ github.event.head_commit.message || 'Improvements and fixes.' }}
+        run: |
+          mkdir -p whatsnew
+          printf '%s' "$MSG" | head -n 1 | sed 's/\[play\]//g; s/^ *//; s/ *$//' | cut -c1-480 > whatsnew/whatsnew-en-GB
+          cat whatsnew/whatsnew-en-GB
+      - name: Send to the Google Play closed test
+        if: env.HAS_KEY == 'true' && env.HAS_PLAY == 'true' && env.TO_PLAY == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: za.co.butcher.nelipotnails
+          releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
+          track: alpha
+          status: completed
+          releaseName: 1.0.${{ github.run_number }}
+          whatsNewDirectory: whatsnew
