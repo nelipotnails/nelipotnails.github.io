@@ -127,7 +127,7 @@ def scene_frames(i, s, prev_last):
     return
 
 if sys.argv[1] == "preview":
-    for i in [33]:
+    for i in [0, 14, 17]:
         s = sc[i]; n = round((LEAD + s["dur"] + TAIL) * FPS)
         pick = {n // 3, n * 2 // 3} if i != 0 else {n // 2}
         for p, f in enumerate(scene_frames(i, s, None)):
